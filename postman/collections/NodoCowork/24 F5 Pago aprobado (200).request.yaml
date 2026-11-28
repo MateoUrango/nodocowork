@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/reservas/{{reservaId}}/pago"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"tarjeta": "4111111111111111"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Codigo 200', () => pm.response.to.have.status(200));
+      pm.test('Finalizada, monto 155000, con transaccion', () => { const r = pm.response.json(); pm.expect(r.estado === 'finalizada' && r.monto === 155000 && !!r.transaccion).to.be.true; });
+    language: text/javascript
+order: 24000

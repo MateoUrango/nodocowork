@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/reservas"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"espacioId": "S-01", "fecha": "{{fecha}}", "horaInicio": 10, "horaFin": 11, "asistentes": 2, "cliente": "Luis"}'
+scripts:
+  - type: afterResponse
+    code: pm.test('Codigo 409', () => pm.response.to.have.status(409));
+    language: text/javascript
+order: 4000

@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/espacios/S-01/disponibilidad?fecha={{fecha}}&horaInicio=9&horaFin=12"
+method: GET
+queryParams:
+  fecha: "{{fecha}}"
+  horaInicio: "9"
+  horaFin: "12"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Codigo 200', () => pm.response.to.have.status(200));
+      pm.test('Esta disponible', () => { const r = pm.response.json(); pm.expect(r.disponible === true).to.be.true; });
+    language: text/javascript
+order: 2000

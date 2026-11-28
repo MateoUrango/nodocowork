@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/reservas"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"espacioId": "E-02", "fecha": "{{fecha}}", "horaInicio": 8, "horaFin": 12, "asistentes": 1, "cliente": "Marta", "tipoCliente": "miembro"}'
+scripts:
+  - type: afterResponse
+    code: pm.test('Codigo 201', () => pm.response.to.have.status(201));
+    language: text/javascript
+order: 28000

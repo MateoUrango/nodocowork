@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/reservas"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"espacioId": "A-01", "fecha": "{{fecha}}", "horaInicio": 8, "horaFin": 16, "asistentes": 80, "cliente": "Acme", "tipoCliente": "empresa", "servicios": ["grabacion"]}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Codigo 201', () => pm.response.to.have.status(201));
+      pm.test('Precio 950000', () => { const r = pm.response.json(); pm.expect(r.precio === 950000).to.be.true; });
+    language: text/javascript
+order: 13000

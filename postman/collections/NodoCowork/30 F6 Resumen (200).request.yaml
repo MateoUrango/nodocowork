@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/resumen"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Codigo 200', () => pm.response.to.have.status(200));
+      pm.test('Hay creadas y pagadas', () => { const r = pm.response.json(); pm.expect(r.creadas >= 1 && r.pagadas >= 1 && r.ingresos >= 155000).to.be.true; });
+    language: text/javascript
+order: 30000

@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/reservas/{{reservaId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Codigo 200', () => pm.response.to.have.status(200));
+      pm.test('Es la reserva pedida', () => { const r = pm.response.json(); pm.expect(r.id === parseInt(pm.collectionVariables.get('reservaId'))).to.be.true; });
+    language: text/javascript
+order: 14000

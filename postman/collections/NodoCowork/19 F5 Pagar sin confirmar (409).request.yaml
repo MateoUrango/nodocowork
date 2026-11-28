@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/reservas/{{reservaId}}/pago"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"tarjeta": "4111111111111111"}'
+scripts:
+  - type: afterResponse
+    code: pm.test('Codigo 409', () => pm.response.to.have.status(409));
+    language: text/javascript
+order: 19000
