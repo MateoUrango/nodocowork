@@ -1,0 +1,314 @@
+# NodoCowork: reservas de espacios de coworking
+
+Proyecto final (Caso A) de **Modelos de Programación**. Servicio web para gestionar las reservas de **NodoCowork**, una empresa ficticia que alquila escritorios compartidos, salas de reuniones y un auditorio por horas o por días. El dominio está hecho en Java puro con patrones de diseño implementados a mano, y se expone con Spring Boot.
+
+**Integrantes:** 
+Mateo Enirque Urango Morales - 20241020117
+Cristian Esteban Castañeda Vargas - 20241020094
+Santiago Nicolas Triana Mariño - 20241020115
+
+**Repositorio:** https://github.com/MateoUrango/nodocowork
+
+## 1. Cómo ejecutar el proyecto
+
+**Requisitos:** Java 17 o superior y Maven (el proyecto trae el wrapper `mvnw`, no hay que instalar Maven).
+
+```bash
+# Linux / Mac
+./mvnw spring-boot:run
+
+# Windows (PowerShell)
+.\mvnw.cmd spring-boot:run
+```
+
+El servicio queda en `http://localhost:8080`. Por defecto usa una base de datos **H2** en archivo (carpeta `data/`), así que **no hay que instalar nada** y los datos se conservan al reiniciar.
+
+| Qué | Comando |
+|---|---|
+| Correr las pruebas | `.\mvnw.cmd test` |
+| Probar el dominio en consola (sin Spring) | ejecutar `main` de `src/test/java/.../App.java` desde el IDE |
+| Usar PostgreSQL en vez de H2 | definir `DB_URL`, `DB_USER`, `DB_PASSWORD` y ejecutar `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=postgres"` |
+
+Las pruebas con la API están en la carpeta `pruebas/` (colección de Postman exportada y capturas).
+
+## 2. Tabla de patrones
+
+Se aplican **8 patrones** (2 creacionales, 3 estructurales y 3 de comportamiento). Todos están en `src/main/java/edu/modelos/nodocowork/dominio/`.
+
+| Problema (banco) | Patrón | Clases que lo implementan | Qué pasaría sin él |
+|---|---|---|---|
+| P1. Una reserva tiene muchos datos y varios son opcionales | **Builder** (creacional) | `ReservaBuilder` arma `Reserva` | Un constructor con 10 parámetros, difícil de leer y de validar |
+| P2. Cada tipo de espacio tiene reglas y precio propios y se agregarán más | **Factory Method** (creacional) | `FabricaEspacio` (creador); `FabricaEscritorio`, `FabricaSala`, `FabricaAuditorio`; productos `Espacio`, `Escritorio`, `SalaReuniones`, `Auditorio`; `CatalogoEspacios` las usa | Un `if/switch` por tipo de espacio cada vez que se crea uno |
+| P4. Los servicios adicionales se combinan libremente y cada uno cambia precio y descripción | **Decorator** (estructural) | `Cotizacion`, `CotizacionBase`, `ServicioAdicional`, `Proyector`, `ServicioCafe`, `Grabacion`, `TecnicoApoyo` | Una clase por cada combinación posible de servicios |
+| P5. El cobro lo hace una pasarela externa con otro formato de datos | **Adapter** (estructural) | `PasarelaPago` (interfaz objetivo), `AdaptadorPasarela`, `ServicioPagoExterno` (adaptado), `ResultadoPago` | El dominio quedaría atado al formato de un proveedor |
+| P6. El cliente de la API no debe conocer disponibilidad, tarifa, validación, pago ni avisos | **Facade** (estructural) | `NodoCowork` | El controlador tendría que orquestar todas las clases del dominio |
+| P9. La tarifa se cobra distinto según el cliente y debe poder cambiarse | **Strategy** (comportamiento) | `Tarifa`, `TarifaPorHora`, `TarifaMembresia`, `TarifaPorDia` | Un `if` por tipo de cliente dentro del cálculo del precio |
+| P11. La reserva pasa por estados con transiciones permitidas distintas | **State** (comportamiento) | `EstadoReserva`, `EstadoPendiente`, `EstadoConfirmada`, `EstadoCancelada`, `EstadoFinalizada`, `EstadosReserva` (reconstruye el estado al leer de la BD) | `if/switch` de estados repartidos en `confirmar`, `cancelar` y `pagar` |
+| P12. Varias partes deben enterarse cuando una reserva cambia | **Observer** (comportamiento) | `ObservadorReserva`, `ResumenReservas`, `CorreoSimulado`, `EventoReserva`; `NodoCowork` avisa | `NodoCowork` llamaría directamente a cada interesado y habría que editarlo para agregar uno |
+
+**Colaboración en F2 (crear una reserva):** `NodoCowork` (Facade) busca el `Espacio` creado por su `FabricaEspacio`, elige la `Tarifa` (Strategy) según el tipo de cliente, envuelve la `CotizacionBase` con los `ServicioAdicional` pedidos (Decorator), arma la `Reserva` con `ReservaBuilder` (Builder), que nace en `EstadoPendiente` (State), y avisa a los `ObservadorReserva` (Observer). En F5 el cobro pasa por `AdaptadorPasarela` (Adapter).
+
+**Persistencia (bonus):** además de los patrones, `RepositorioReservas` y `RegistroEventos` son interfaces definidas **en el dominio** (puertos). Sus implementaciones con base de datos (`RepositorioReservasJpa`, `RegistroEventosJpa`) están en el paquete `persistencia`, fuera del dominio. El dominio **no importa Spring ni JPA**.
+
+## 3. Tabla de rutas
+
+| Método | Ruta | Descripción | Códigos de respuesta |
+|---|---|---|---|
+| GET | `/api/espacios` | F1. Lista los espacios | 200 |
+| GET | `/api/espacios/{id}/disponibilidad?fecha=&horaInicio=&horaFin=` | F1. Disponibilidad en una franja | 200, 400, 404 |
+| POST | `/api/reservas` | F2. Crea una reserva y calcula el precio | 201, 400, 404, 409 |
+| GET | `/api/reservas` | F3. Lista todas las reservas | 200 |
+| GET | `/api/reservas/{id}` | F3. Consulta una reserva | 200, 400, 404 |
+| POST | `/api/reservas/{id}/confirmar` | F4. Confirma una reserva | 200, 400, 404, 409 |
+| POST | `/api/reservas/{id}/cancelar` | F4. Cancela una reserva | 200, 400, 404, 409 |
+| POST | `/api/reservas/{id}/pago` | F5. Paga con la pasarela externa | 200, 400, 402, 404, 409 |
+| GET | `/api/resumen` | F6. Resumen alimentado por el Observer | 200 |
+
+**Significado de los códigos:** `400` datos inválidos (capacidad, horario, servicio o tipo de cliente inexistente, JSON mal escrito, id no numérico); `402` la pasarela rechazó el pago; `404` el espacio o la reserva no existe; `409` solapamiento o transición de estado no permitida. Todos los errores devuelven `{"error": "mensaje"}`.
+
+Ejemplo de cuerpo para `POST /api/reservas`:
+
+```json
+{"espacioId":"S-01","fecha":"2035-05-07","horaInicio":9,"horaFin":12,"asistentes":6,
+ "cliente":"Ana","tipoCliente":"miembro","servicios":["proyector","cafe"],"notas":"Reunion"}
+```
+
+## 4. Diagrama de clases del dominio
+
+```mermaid
+classDiagram
+    class NodoCowork {
+        <<facade>>
+        +espacios() List
+        +disponible(espacioId, franja) boolean
+        +reservar(solicitud) Reserva
+        +reserva(id) Reserva
+        +confirmar(id) Reserva
+        +cancelar(id) Reserva
+        +pagar(id, tarjeta) ResultadoPago
+        +suscribir(observador)
+    }
+    class SolicitudReserva {
+        <<record>>
+    }
+    class Franja {
+        <<record>>
+        +horas() int
+        +seSolapaCon(otra) boolean
+    }
+    class Horario {
+        +permite(franja) boolean
+        +validar(franja)
+    }
+    class Espacio {
+        <<abstract>>
+        +tipo()* String
+        +capacidad()* int
+        +precioHora()* int
+        +horasMinimas() int
+        +validarUso(asistentes, franja)
+    }
+    class Escritorio
+    class SalaReuniones
+    class Auditorio
+    class FabricaEspacio {
+        <<abstract>>
+        #crearEspacio(id, nombre)* Espacio
+        +abrir(id, nombre) Espacio
+    }
+    class FabricaEscritorio
+    class FabricaSala
+    class FabricaAuditorio
+    class CatalogoEspacios {
+        +agregar(tipo, id, nombre)
+        +listar() List
+        +obtener(id) Espacio
+    }
+    class Tarifa {
+        <<interface>>
+        +nombre() String
+        +calcular(espacio, franja) int
+    }
+    class TarifaPorHora
+    class TarifaMembresia
+    class TarifaPorDia
+    class Cotizacion {
+        <<interface>>
+        +descripcion() String
+        +precio() int
+    }
+    class CotizacionBase
+    class ServicioAdicional {
+        <<abstract>>
+        #envuelta : Cotizacion
+        #nombre()* String
+        #costo()* int
+    }
+    class Proyector
+    class ServicioCafe
+    class Grabacion
+    class TecnicoApoyo
+    class ReservaBuilder {
+        +espacio(espacio) ReservaBuilder
+        +franja(franja) ReservaBuilder
+        +cotizacion(cotizacion) ReservaBuilder
+        +build() Reserva
+    }
+    class Reserva {
+        -estado : EstadoReserva
+        +confirmar()
+        +cancelar()
+        +pagar()
+        +validarPago()
+    }
+    class EstadoReserva {
+        <<interface>>
+        +nombre() String
+        +ocupaEspacio() boolean
+        +confirmar() EstadoReserva
+        +cancelar() EstadoReserva
+        +pagar() EstadoReserva
+    }
+    class EstadoPendiente
+    class EstadoConfirmada
+    class EstadoCancelada
+    class EstadoFinalizada
+    class EstadosReserva {
+        +desde(nombre) EstadoReserva
+    }
+    class ObservadorReserva {
+        <<interface>>
+        +alOcurrir(evento, reserva)
+    }
+    class ResumenReservas
+    class CorreoSimulado
+    class RegistroEventos {
+        <<interface>>
+        +registrar(evento, reservaId, monto)
+        +contar(evento) int
+        +totalMonto(evento) int
+    }
+    class RegistroEventosMemoria
+    class PasarelaPago {
+        <<interface>>
+        +cobrar(referencia, monto, tarjeta) ResultadoPago
+    }
+    class AdaptadorPasarela
+    class ServicioPagoExterno {
+        +procesar(ordenRef, montoCentavos, moneda, pan)
+    }
+    class ResultadoPago {
+        <<record>>
+    }
+    class RepositorioReservas {
+        <<interface>>
+        +guardar(reserva)
+        +obtener(id) Reserva
+        +hayChoque(espacioId, franja) boolean
+        +todas() List
+    }
+    class RepositorioReservasMemoria
+
+    Espacio <|-- Escritorio
+    Espacio <|-- SalaReuniones
+    Espacio <|-- Auditorio
+    FabricaEspacio <|-- FabricaEscritorio
+    FabricaEspacio <|-- FabricaSala
+    FabricaEspacio <|-- FabricaAuditorio
+    FabricaEspacio ..> Espacio : crea
+    CatalogoEspacios o-- FabricaEspacio : recibe
+    CatalogoEspacios *-- Espacio : crea con la fabrica y guarda
+
+    Tarifa <|.. TarifaPorHora
+    Tarifa <|.. TarifaMembresia
+    Tarifa <|.. TarifaPorDia
+    Cotizacion <|.. CotizacionBase
+    Cotizacion <|.. ServicioAdicional
+    ServicioAdicional o-- Cotizacion : envuelve
+    ServicioAdicional <|-- Proyector
+    ServicioAdicional <|-- ServicioCafe
+    ServicioAdicional <|-- Grabacion
+    ServicioAdicional <|-- TecnicoApoyo
+    CotizacionBase o-- Tarifa : recibe
+    CotizacionBase o-- Espacio : recibe
+
+    EstadoReserva <|.. EstadoPendiente
+    EstadoReserva <|.. EstadoConfirmada
+    EstadoReserva <|.. EstadoCancelada
+    EstadoReserva <|.. EstadoFinalizada
+    Reserva *-- EstadoReserva : crea y guarda
+    Reserva o-- Espacio : recibe
+    Reserva o-- Franja : recibe
+    ReservaBuilder ..> Reserva : construye
+    EstadosReserva ..> EstadoReserva : reconstruye
+
+    ObservadorReserva <|.. ResumenReservas
+    ObservadorReserva <|.. CorreoSimulado
+    ResumenReservas o-- RegistroEventos : recibe
+    RegistroEventos <|.. RegistroEventosMemoria
+
+    PasarelaPago <|.. AdaptadorPasarela
+    AdaptadorPasarela o-- ServicioPagoExterno : adapta
+    AdaptadorPasarela ..> ResultadoPago : devuelve
+    RepositorioReservas <|.. RepositorioReservasMemoria
+    Horario ..> Franja : valida
+
+    NodoCowork o-- CatalogoEspacios : recibe
+    NodoCowork o-- RepositorioReservas : recibe
+    NodoCowork o-- Horario : recibe
+    NodoCowork o-- Tarifa : recibe una por tipo de cliente
+    NodoCowork o-- PasarelaPago : recibe
+    NodoCowork o-- ObservadorReserva : avisa a
+    NodoCowork ..> CotizacionBase : crea
+    NodoCowork ..> ReservaBuilder : usa
+    NodoCowork ..> SolicitudReserva : recibe
+```
+
+**Cómo decidimos las flechas:** composición (`*--`) cuando la clase **crea** el objeto y lo guarda (`Reserva` crea su `EstadoPendiente`; `CatalogoEspacios` crea los espacios con la fábrica y los guarda). Agregación (`o--`) cuando lo **recibe** por el constructor (`NodoCowork` recibe el repositorio, el horario, las tarifas y la pasarela; `ServicioAdicional` recibe la `Cotizacion` que envuelve). Dependencia (`..>`) cuando solo lo usa o lo devuelve.
+
+Las implementaciones de base de datos (`RepositorioReservasJpa`, `RegistroEventosJpa`) viven en el paquete `persistencia` y implementan las interfaces `RepositorioReservas` y `RegistroEventos`; por eso no aparecen en el diagrama del dominio (ver el diagrama de componentes).
+
+## 5. Diagrama de componentes
+
+```mermaid
+flowchart LR
+    CL["Cliente HTTP<br/>(Postman, navegador)"]
+    PR[("application.properties<br/>horario y base de datos")]
+    DB[("Base de datos<br/>H2 o PostgreSQL")]
+    PAS["Pasarela de pago externa<br/>(simulada)"]
+    subgraph APP["Aplicacion Spring Boot"]
+        WEB["Componente web<br/>NodoCoworkController<br/>ManejadorErrores y DTO"]
+        CFG["Componente de configuracion<br/>NodoCoworkConfig"]
+        DOM["Componente de dominio<br/>NodoCowork y los 8 patrones<br/>(sin Spring ni JPA)"]
+        PER["Componente de persistencia<br/>RepositorioReservasJpa<br/>RegistroEventosJpa"]
+    end
+    CL -->|"HTTP + JSON<br/>(interfaz ofrecida: API REST)"| WEB
+    WEB -->|"usa: NodoCowork.reservar(), pagar()..."| DOM
+    CFG -.->|"crea y conecta los objetos"| DOM
+    CFG -.->|"registra los repositorios"| PER
+    PER -->|"implementa: RepositorioReservas<br/>y RegistroEventos"| DOM
+    PER -->|"JDBC (JPA)"| DB
+    DOM -->|"usa: PasarelaPago<br/>(via AdaptadorPasarela)"| PAS
+    PR -.->|"nodocowork.horario.*<br/>spring.datasource.*"| CFG
+```
+
+El **dominio no depende de Spring ni de JPA**: la configuración lo ensambla, la capa web solo lo usa y la persistencia implementa las interfaces que el dominio define. `ServicioPagoExterno` simula la librería de un tercero.
+
+## 6. Reglas de negocio y decisiones de diseño
+
+- **Horario de atención:** lunes a sábado de 7:00 a 20:00 (los domingos está cerrado). Se configura en `application.properties` (`nodocowork.horario.apertura` y `nodocowork.horario.cierre`).
+- **Franjas:** horas enteras dentro de un mismo día. Las reservas no pueden solaparse en el mismo espacio; una reserva **cancelada libera** el espacio.
+- **Espacios de ejemplo** (creados en `NodoCoworkConfig`): `E-01` y `E-02` (escritorio), `S-01` y `S-02` (sala), `A-01` (auditorio).
+
+| Tipo | Capacidad | Precio por hora | Regla propia |
+|---|---|---|---|
+| Escritorio | 1 | $8.000 | |
+| Sala de reuniones | 10 | $40.000 | |
+| Auditorio | 100 | $150.000 | Mínimo 2 horas |
+
+- **Tarifas (Strategy):** `ocasional` paga por hora; `miembro` paga el 75 % (25 % de descuento); `empresa` paga por día con tope de 6 horas.
+- **Servicios adicionales (Decorator):** `proyector` ($15.000), `cafe` ($20.000), `grabacion` ($50.000), `tecnico` ($80.000). Se pueden combinar y no se pueden repetir.
+- **Estados:** una reserva nace `pendiente`; `pendiente` → `confirmada` o `cancelada`; `confirmada` → `cancelada` o `finalizada`. `cancelada` y `finalizada` son estados finales: no se pueden confirmar ni pagar.
+- **Pago:** solo se paga una reserva **confirmada**, y al pagar queda `finalizada` (confirmada y pagada). La pasarela simulada rechaza las tarjetas que terminan en `0000` (código 402) y en ese caso el estado no cambia.
+- **Concurrencia:** las operaciones que cambian datos son `synchronized` en `NodoCowork`, para que dos peticiones simultáneas no reserven la misma franja.
+- **Persistencia:** las reservas y los eventos del Observer se guardan en base de datos (H2 por defecto, PostgreSQL opcional), así que el resumen se conserva al reiniciar. Los espacios viven en la configuración. Los precios son pesos enteros.
