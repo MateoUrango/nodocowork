@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Configuration;
 //   - Nueva tarifa (por ejemplo estudiante): una clase TarifaEstudiante + una linea en el mapa de tarifas.
 //   - Nuevo servicio (por ejemplo impresion): una clase Impresion + una linea en el mapa de servicios.
 //   - Nuevo tipo de espacio: una clase + su fabrica + una linea en el mapa de fabricas.
-@Configuration
+@Configuration //define beans
 public class NodoCoworkConfig {
 
     // Horario leido de application.properties (por defecto 7 a 20). Los domingos se cierra.

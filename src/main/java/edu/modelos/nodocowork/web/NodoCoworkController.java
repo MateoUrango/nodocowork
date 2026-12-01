@@ -37,7 +37,7 @@ public class NodoCoworkController {
         return nodo.espacios().stream().map(EspacioDto::desde).toList();
     }
 
-    // F1: disponibilidad de un espacio en una franja (parametros en la query)
+    // F1: disponibilidad de un espacio en una franja (parametros en la query / peticion xd)
     @GetMapping("/api/espacios/{id}/disponibilidad")
     public DisponibilidadDto disponibilidad(@PathVariable("id") String id,
                                             @RequestParam("fecha") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
@@ -47,7 +47,7 @@ public class NodoCoworkController {
         return new DisponibilidadDto(id, fecha.toString(), horaInicio, horaFin, disponible);
     }
 
-    // F2: crear reserva -> 201 Created
+    // F2: crear reserva -> 201 Created (mensajes de respuesta exitosa como norbey, tremendo exitoso)
     @PostMapping("/api/reservas")
     public ResponseEntity<ReservaDto> crear(@RequestBody ReservaSolicitud solicitud) {
         Reserva reserva = nodo.reservar(solicitud.aDominio());

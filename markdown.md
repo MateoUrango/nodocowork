@@ -2,7 +2,13 @@
 
 Proyecto final (Caso A) de **Modelos de Programación**. Servicio web para gestionar las reservas de **NodoCowork**, una empresa ficticia que alquila escritorios compartidos, salas de reuniones y un auditorio por horas o por días. El dominio está hecho en Java puro, con patrones de diseño implementados a mano, y se expone como API REST con Spring Boot.
 
-**Integrantes:** [completar con los nombres del grupo] · **Repositorio:** [completar con el enlace]
+**Integrantes:**
+
+- Mateo Enrique Urango Morales (20241020117)
+- Cristian Esteban Castañeda Vargas (20241020094)
+- Santiago Nicolas Triana Mariño (20241020115)
+
+**Repositorio:** https://github.com/MateoUrango/nodocowork/tree/main
 
 ## Contenido
 
@@ -14,12 +20,11 @@ Proyecto final (Caso A) de **Modelos de Programación**. Servicio web para gesti
 6. [Diagrama de componentes](#6-diagrama-de-componentes)
 7. [Reglas de negocio y decisiones de diseño](#7-reglas-de-negocio-y-decisiones-de-diseño)
 8. [Pruebas](#8-pruebas)
-9. [Aportes de cada integrante](#9-aportes-de-cada-integrante)
-10. [Reflexión](#10-reflexión)
+9. [Reflexión](#9-reflexión)
 
 ## 1. Cómo ejecutar el proyecto
 
-**Requisitos:** Java 17 o superior. No hay que instalar Maven: el proyecto trae el wrapper `mvnw`.
+**Requisitos:** Java 25 (la versión configurada en el `pom.xml`) o superior. No hay que instalar Maven: el proyecto trae el wrapper `mvnw`.
 
 ```bash
 # Linux / Mac
@@ -36,20 +41,8 @@ El servicio queda en `http://localhost:8080`. Por defecto usa una base de datos 
 | Correr las pruebas automáticas | `.\mvnw.cmd test` |
 | Probar el dominio en consola (sin Spring) | ejecutar el `main` de `src/test/java/edu/modelos/nodocowork/App.java` desde el IDE |
 | Probar la API | colección de Postman en `pruebas/` (ver sección 8) |
-| Usar PostgreSQL en vez de H2 | definir las variables y activar el perfil `postgres` (ver abajo) |
 
-### Usar PostgreSQL (opcional)
-
-La conexión sale de variables de entorno, así que sirve tanto para un PostgreSQL local como para uno en la nube (Neon, Supabase, Render). En PowerShell:
-
-```powershell
-$env:DB_URL="jdbc:postgresql://HOST:5432/NOMBRE_BD?sslmode=require"
-$env:DB_USER="usuario"
-$env:DB_PASSWORD="clave"
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=postgres"
-```
-
-Las tablas `reservas` y `eventos_reserva` las crea Hibernate la primera vez. La clave nunca se escribe en el repositorio. Las pruebas automáticas (`mvnw test`) usan siempre una H2 en memoria, independiente de la base real.
+Las tablas `reservas` y `eventos_reserva` las crea Hibernate la primera vez que arranca el servidor. Las pruebas automáticas (`mvnw test`) usan siempre una H2 en memoria, independiente de la base de la aplicación.
 
 ## 2. Estructura del proyecto
 
@@ -68,8 +61,7 @@ nodocowork/
     |   |   |-- web/            Controlador, DTO y manejador de errores
     |   |   `-- persistencia/   Implementación con base de datos (JPA) de las interfaces del dominio
     |   `-- resources/
-    |       |-- application.properties            H2 por defecto y horario
-    |       `-- application-postgres.properties   Perfil opcional para PostgreSQL
+    |       `-- application.properties     Base de datos H2 y horario de atención
     `-- test/
         |-- java/edu/modelos/nodocowork/
         |   |-- App.java                    Prueba del dominio en consola
@@ -265,6 +257,13 @@ classDiagram
     class ResultadoPago {
         <<record>>
     }
+    class EventoReserva {
+        <<enumeration>>
+        CREADA
+        CONFIRMADA
+        CANCELADA
+        PAGADA
+    }
     class RepositorioReservas {
         <<interface>>
         +guardar(reserva)
@@ -282,7 +281,7 @@ classDiagram
     FabricaEspacio <|-- FabricaAuditorio
     FabricaEspacio ..> Espacio : crea
     CatalogoEspacios o-- FabricaEspacio : recibe
-    CatalogoEspacios *-- Espacio : crea con la fabrica y guarda
+    CatalogoEspacios --> Espacio : guarda los que crea la fabrica
 
     Tarifa <|.. TarifaPorHora
     Tarifa <|.. TarifaMembresia
@@ -305,11 +304,14 @@ classDiagram
     Reserva o-- Espacio : recibe
     Reserva o-- Franja : recibe
     ReservaBuilder ..> Reserva : construye
+    ReservaBuilder ..> Cotizacion : toma descripcion y precio
     EstadosReserva ..> EstadoReserva : reconstruye
 
     ObservadorReserva <|.. ResumenReservas
     ObservadorReserva <|.. CorreoSimulado
     ResumenReservas o-- RegistroEventos : recibe
+    ObservadorReserva ..> EventoReserva : recibe
+    RegistroEventos ..> EventoReserva : registra
     RegistroEventos <|.. RegistroEventosMemoria
 
     PasarelaPago <|.. AdaptadorPasarela
@@ -323,21 +325,25 @@ classDiagram
     NodoCowork o-- Horario : recibe
     NodoCowork o-- Tarifa : recibe una por tipo de cliente
     NodoCowork o-- PasarelaPago : recibe
-    NodoCowork o-- ObservadorReserva : avisa a
+    NodoCowork o-- ObservadorReserva : recibe con suscribir
     NodoCowork ..> CotizacionBase : crea
     NodoCowork ..> ReservaBuilder : usa
     NodoCowork ..> SolicitudReserva : recibe
+    NodoCowork ..> EventoReserva : avisa con
 ```
 
-**Cómo se decidió cada flecha:**
+**Cómo se decidió cada flecha** (siguiendo la regla del enunciado: si una clase crea a otra con `new` y la guarda es composición; si la recibe por el constructor es agregación):
 
 | Símbolo | Nombre | Se usa cuando... | Ejemplo del diagrama |
 |---|---|---|---|
 | `<\|--` | Herencia | una clase extiende a otra | `Proyector` extiende `ServicioAdicional` |
 | `<\|..` | Realización | una clase implementa una interfaz | `TarifaPorHora` implementa `Tarifa` |
-| `*--` | Composición | la clase **crea** el objeto y lo guarda | `Reserva` crea su `EstadoPendiente`; `CatalogoEspacios` crea los espacios con la fábrica |
+| `*--` | Composición | la clase **crea** el objeto con `new` y lo guarda | `Reserva` crea su `EstadoPendiente` |
 | `o--` | Agregación | la clase **recibe** el objeto por el constructor | `NodoCowork` recibe el repositorio, el horario, las tarifas y la pasarela |
+| `-->` | Asociación | la clase guarda el objeto, pero ni lo crea con `new` ni lo recibe por el constructor | `CatalogoEspacios` guarda los espacios que crea la fábrica |
 | `..>` | Dependencia | la clase solo lo usa o lo devuelve | `ReservaBuilder` construye `Reserva` |
+
+Dos detalles del diagrama: `Reserva` **no guarda** la `Cotizacion`, solo toma su descripción y su precio por medio de `ReservaBuilder`, por eso esa relación es de dependencia; y `EventoReserva` es la enumeración con los avisos (`CREADA`, `CONFIRMADA`, `CANCELADA`, `PAGADA`) que usan el Observer y el registro de eventos.
 
 Las implementaciones de base de datos (`RepositorioReservasJpa`, `RegistroEventosJpa`) viven en el paquete `persistencia` e implementan las interfaces `RepositorioReservas` y `RegistroEventos`. Por eso no aparecen en este diagrama del dominio, pero sí en el de componentes.
 
@@ -347,7 +353,7 @@ Las implementaciones de base de datos (`RepositorioReservasJpa`, `RegistroEvento
 flowchart LR
     CL["Cliente HTTP<br/>(Postman, navegador)"]
     PR[("application.properties<br/>horario y base de datos")]
-    DB[("Base de datos<br/>H2 o PostgreSQL")]
+    DB[("Base de datos H2<br/>(archivo en data/)")]
     PAS["Pasarela de pago externa<br/>(simulada)"]
     subgraph APP["Aplicacion Spring Boot"]
         WEB["Componente web<br/>NodoCoworkController<br/>ManejadorErrores y DTO"]
@@ -383,8 +389,8 @@ El **dominio no depende de Spring ni de JPA**: la configuración lo ensambla, la
 - **Servicios adicionales (Decorator):** `proyector` ($15.000), `cafe` ($20.000), `grabacion` ($50.000) y `tecnico` ($80.000). Se pueden combinar y no se pueden repetir.
 - **Estados (State):** una reserva nace `pendiente`. `pendiente` pasa a `confirmada` o `cancelada`; `confirmada` pasa a `cancelada` o `finalizada`. `cancelada` y `finalizada` son estados finales: no se pueden confirmar ni pagar.
 - **Pago:** solo se paga una reserva **confirmada**, y al pagar queda `finalizada` (confirmada y pagada). La pasarela simulada rechaza las tarjetas que terminan en `0000` (código 402); en ese caso el estado no cambia y no se registra el pago.
-- **Concurrencia:** las operaciones que cambian datos son `synchronized` en `NodoCowork`, para que dos peticiones simultáneas no reserven la misma franja.
-- **Persistencia:** las reservas y los eventos del Observer se guardan en la base de datos, así que el resumen se conserva al reiniciar. Los espacios viven en la configuración. Los precios son pesos enteros.
+- **Concurrencia:** las operaciones que cambian datos son `synchronized` en `NodoCowork`, así que dentro de **una misma instancia** de la aplicación dos peticiones simultáneas no pueden reservar la misma franja. Limitación: si se ejecutaran varias instancias contra la misma base de datos, `synchronized` no bastaría; habría que apoyarse en la propia base (por ejemplo, un bloqueo de fila o una restricción única). Para este proyecto se ejecuta una sola instancia.
+- **Persistencia:** las reservas y los eventos del Observer se guardan en la base de datos H2, así que el resumen se conserva al reiniciar. Los espacios viven en la configuración. Los precios son pesos enteros.
 - **Limitación conocida:** si la base de datos fallara justo después de que la pasarela cobró, la reserva no quedaría registrada como pagada. Con el cobro simulado no tiene consecuencias; con una pasarela real habría que guardar primero la intención de pago.
 
 ## 8. Pruebas
@@ -393,7 +399,7 @@ El **dominio no depende de Spring ni de JPA**: la configuración lo ensambla, la
 
 `.\mvnw.cmd test` ejecuta:
 
-- `NoDoCoworkTest` (dominio, sin Spring ni base de datos): precios con servicios y tarifas, capacidad, horario, mínimo del auditorio, solapamientos, transiciones de estado, pago rechazado, resumen y reconstrucción del estado.
+- `NodoCoworkTest` (dominio, sin Spring ni base de datos): precios con servicios y tarifas, capacidad, horario, mínimo del auditorio, solapamientos, transiciones de estado, pago rechazado, resumen y reconstrucción del estado.
 - `PersistenciaTest` (integración con H2 en memoria): comprueba que la reserva, su cambio de estado y el resumen se guardan y se leen de la base de datos.
 - `NodocoworkApplicationTests`: comprueba que la aplicación arranca.
 
@@ -436,20 +442,11 @@ La colección está en `pruebas/NodoCowork.postman_collection.json` (importar co
 
 Los casos con código 400, 402, 404 y 409 son **errores provocados a propósito**: la prueba pasa cuando el servidor devuelve justo ese código. Las capturas de la ejecución están en `pruebas/`.
 
-## 9. Aportes de cada integrante
+## 9. Reflexión
 
-| Integrante | Aportes | Commits |
-|---|---|---|
-| [Nombre 1] | [completar] | [completar] |
-| [Nombre 2] | [completar] | [completar] |
-| [Nombre 3] | [completar] | [completar] |
-
-## 10. Reflexión
-
-*Borrador: ajústenlo a lo que realmente vivió el grupo.*
-
-El patrón más útil fue **Strategy**: separar la forma de cobrar nos permitió pensar los tipos de cliente sin tocar el cálculo del precio, y agregar una tarifa nueva es una clase y una línea de configuración. **State** también resultó muy útil, porque las reglas de qué se puede hacer con una reserva quedaron dentro de cada estado y no repartidas en condicionales.
-
-El más difícil fue **Decorator**, sobre todo entender por qué cada servicio envuelve a la cotización anterior en vez de heredar de ella. También costó distinguir **composición de agregación** en el diagrama, hasta que adoptamos la regla de preguntarnos quién crea el objeto.
-
-Con la persistencia vimos la ventaja de que el dominio defina las interfaces `RepositorioReservas` y `RegistroEventos`: pasar de memoria a base de datos no obligó a reescribir el dominio. Si empezáramos de nuevo, definiríamos antes el diagrama de clases, haríamos las pruebas de consola desde el primer día y revisaríamos desde el inicio que ningún `if` decidiera cómo se calcula o se crea algo.
+- **Patrones más útiles:** *Strategy* y *State*. Con Strategy, agregar una forma de cobrar es una clase más una línea en `NodoCoworkConfig`; con State, las reglas de qué se puede hacer con una reserva quedaron dentro de cada estado, sin condicionales repartidos por el código.
+- **Patrones más difíciles:** *Decorator*, porque cada servicio envuelve a la cotización anterior en vez de heredar de ella; y *Observer*, porque hubo que decidir dónde guardar los avisos para que el resumen sobreviviera al reinicio (en `RegistroEventos`, una interfaz del dominio).
+- **Cantidad de patrones:** usamos 8 y no 6, porque con menos quedaba sin cubrir una funcionalidad (Observer para F6, Adapter para F5) o un `if` decidiendo cómo se calcula o se crea algo.
+- **Persistencia:** definir `RepositorioReservas` y `RegistroEventos` como interfaces del dominio permitió pasar de memoria a base de datos sin reescribir el dominio, y conservar las pruebas de consola con las versiones en memoria.
+- **Diagramas:** seguimos la regla del enunciado para composición y agregación y verificamos cada flecha contra el código; así encontramos, por ejemplo, que `Reserva` no guarda la `Cotizacion`.
+- **Si empezáramos de nuevo:** definiríamos primero el diagrama de clases y haríamos las pruebas de consola desde el primer día.
